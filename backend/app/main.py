@@ -25,6 +25,7 @@ from .database import get_session, init_db
 from .errors import AppError
 from .face_service import FaceServiceError, encode_face_with_box, find_best_match
 from .models import AccessSession, Post, ScanLog, VerificationRecord
+from .pipeline_api import router as pipeline_router
 from .schemas import (
     ChainRegisterResponse,
     ErrorResponse,
@@ -78,6 +79,7 @@ async def validation_error_handler(_: Request, exc: RequestValidationError) -> J
 
 
 app.include_router(access_router)
+app.include_router(pipeline_router)
 
 
 def post_response(post: Post) -> PostResponse:

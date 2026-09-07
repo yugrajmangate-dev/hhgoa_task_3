@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, ArrowRight, CheckCircle2, Fingerprint, LayoutDashboard, LoaderCircle, ShieldCheck, UserPlus, UsersRound, XCircle } from "lucide-react";
+import { Activity, ArrowRight, CheckCircle2, Fingerprint, LayoutDashboard, LoaderCircle, ListChecks, ScanSearch, ShieldCheck, UserPlus, UsersRound, XCircle } from "lucide-react";
 import { getAdminOverview, getAdminProfile, listMembers, setMemberStatus, type AdminOverview, type AdminProfile, type Member } from "../api/client";
 import { AppHeader } from "../components/AppHeader";
 import { MemberDirectory } from "../components/admin/MemberDirectory";
 import { MemberEnrollmentForm } from "../components/admin/MemberEnrollmentForm";
+import { AuditDesk } from "../components/admin/AuditDesk";
+import { VerificationPipeline } from "../components/admin/VerificationPipeline";
 import { readableError } from "../utils/errors";
 
-type View = "overview" | "members" | "enroll";
+type View = "overview" | "members" | "enroll" | "audit" | "pipeline";
 
 type Props = {
   token: string;
@@ -67,6 +69,8 @@ export function AdminDashboardPage({ token, navigate, onLogout }: Props) {
           <div className="admin-sidebar-label"><ShieldCheck size={18} /><span>Admin console</span></div>
           <nav aria-label="Admin sections">
             <button type="button" className={view === "overview" ? "active" : ""} onClick={() => setView("overview")}><LayoutDashboard size={18} /> Overview</button>
+            <button type="button" className={view === "pipeline" ? "active" : ""} onClick={() => setView("pipeline")}><ScanSearch size={18} /> Verification pipeline</button>
+            <button type="button" className={view === "audit" ? "active" : ""} onClick={() => setView("audit")}><ListChecks size={18} /> Audit desk</button>
             <button type="button" className={view === "members" ? "active" : ""} onClick={() => setView("members")}><UsersRound size={18} /> Members <span>{members.length}</span></button>
             <button type="button" className={view === "enroll" ? "active" : ""} onClick={() => setView("enroll")}><UserPlus size={18} /> Register member</button>
           </nav>
@@ -81,6 +85,10 @@ export function AdminDashboardPage({ token, navigate, onLogout }: Props) {
             <MemberEnrollmentForm token={token} onEnrolled={memberEnrolled} />
           ) : view === "members" ? (
             <MemberDirectory members={members} loading={loading} onToggle={toggleMember} />
+          ) : view === "audit" ? (
+            <AuditDesk token={token} />
+          ) : view === "pipeline" ? (
+            <VerificationPipeline token={token} />
           ) : (
             <section className="admin-section">
               <div className="section-heading overview-heading">

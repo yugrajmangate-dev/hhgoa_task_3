@@ -1,70 +1,78 @@
-# EtherFace Identity Access
+# EtherFace: Face Search and Blockchain Verification
 
-EtherFace is a local-first face authentication demo with two separate portals:
+EtherFace is an end-to-end verification pipeline built for HH Goa 2026 Task 3:
 
-- **Admin portal:** sign in, register members, capture one consented face sample,
-  activate or deactivate access, and review authentication activity.
-- **Member portal:** enter a member ID, take a fresh face photo, and receive a
-  short-lived authenticated session when the face matches that member's template.
+```text
+Face scan -> face detection/encoding -> live Google Lens search
+          -> select a matching web/social post -> SHA-256 fingerprint
+          -> blockchain transaction -> read-back integrity verification
+```
 
-Face matching is one-to-one: EtherFace looks up the supplied member ID and compares
-the capture only with that member. Enrollment photos and login captures are processed
-in memory and discarded. SQLite stores the numerical face template, member record,
-sessions, and minimal audit history.
+The main pipeline is available in the authenticated admin console under
+**Verification pipeline**. Member enrollment and audit dashboards are supplementary.
 
-> This is a local demonstration, not production biometric security. A still-image
-> comparison has no liveness detection and can be spoofed with a photograph. Add
-> liveness, MFA, rate limiting at the edge, encryption, and formal biometric-data
-> governance before using this design for real access control.
+## How the pipeline works
 
-## Run with Docker
+1. **Face detection:** the backend validates that the uploaded image contains exactly
+   one face. It uses `face_recognition`/dlib when available and supports MediaPipe as
+   a demonstration fallback.
+2. **Genuine web search:** EtherFace crops the detected face, compresses it below the
+   provider limit, uploads it to SerpAPI's Image API, and performs a fresh Google Lens
+   visual-match search. Results come from Google Lens at runtime, not the seed manifest.
+   Social platforms are ranked first.
+3. **Content fingerprint:** the selected result's title, source URL, image URL,
+   provider, and match metadata are serialized canonically and hashed with SHA-256.
+4. **Blockchain anchor:** the 32-byte hash is submitted to `ContentRegistry.sol`.
+5. **Re-verification:** EtherFace recomputes the metadata hash, reads the contract,
+   and reports `verified` only when both records match.
 
-Prerequisite: Docker Desktop with Compose v2.
+Only the hash and an internal metadata URI are placed on-chain. Face encodings and
+image bytes are never written to the blockchain.
+
+## Technology
+
+- Frontend: React, TypeScript, Vite
+- API: FastAPI, SQLAlchemy, SQLite
+- Face processing: dlib/face-recognition or MediaPipe
+- Live search: Google Lens through SerpAPI Image API
+- Blockchain: Solidity contract on a local Hardhat network
+- Integrity fingerprint: SHA-256
+
+## Prerequisites
+
+- Docker Desktop with Compose v2
+- A SerpAPI account and API key: <https://serpapi.com/manage-api-key>
+- A public image of a consenting person that also appears in a web/social post
+
+Do not search for private individuals or use biometric images without consent.
+
+## Quick start with Docker
+
+Create `.env` in the repository root:
+
+```dotenv
+SERPAPI_API_KEY=your_serpapi_key
+FACE_BACKEND=auto
+```
+
+Then run:
 
 ```powershell
-cd 'C:\Users\parth\Desktop\EtherFace'
 docker compose up --build -d
 docker compose ps
 ```
 
-Open:
-
-- Portal chooser: http://localhost:5173
-- Member login: http://localhost:5173/login
-- Admin portal: http://localhost:5173/admin
-- API documentation: http://localhost:8000/docs
-- API health: http://localhost:8000/health
-- Local Hardhat RPC: http://localhost:8545
-
-Default local admin credentials:
+Docker starts a local Hardhat chain, deploys the contract, starts the API, and serves
+the frontend. Open <http://localhost:5173/admin> and sign in:
 
 ```text
-Email:    admin@faceverify.local
+Email: admin@faceverify.local
 Password: admin123
 ```
 
-The default is only for local checking. Generate a replacement PBKDF2 password hash:
+Select **Verification pipeline** in the sidebar.
 
-```powershell
-docker compose run --rm --no-deps --entrypoint python backend -m app.auth_service
-```
-
-Put the output in a root `.env` file, keeping the value in single quotes because it
-contains dollar signs:
-
-```dotenv
-ADMIN_EMAIL=your-admin@example.com
-ADMIN_NAME=Your Administrator
-ADMIN_PASSWORD_HASH='pbkdf2_sha256$...'
-```
-
-Restart the backend after changing credentials:
-
-```powershell
-docker compose up --build -d backend frontend
-```
-
-Useful lifecycle commands:
+Useful commands:
 
 ```powershell
 docker compose logs -f
@@ -72,104 +80,122 @@ docker compose restart
 docker compose down
 ```
 
-`docker compose down` preserves the SQLite volume. Use `docker compose down -v`
-only when you intentionally want to delete every member, session, and audit record.
+`docker compose down` preserves SQLite data. Add `-v` only when intentionally
+removing all local records.
 
-## Application flow
+## Manual setup
 
-### Register a member
+Use Python 3.11 and Node.js 22.13 or newer.
 
-1. Open `/admin` and sign in.
-2. Select **Register member**.
-3. Enter a unique member ID, name, email, and optional department.
-4. Use the camera or upload one clear front-facing face photo.
-5. Confirm that the member consented to biometric processing.
-6. Submit. The photo is discarded after the numerical template is stored.
-
-The member becomes active immediately. Duplicate IDs, emails, and already-enrolled
-faces are rejected. Images with zero or multiple detected faces are also rejected.
-
-### Authenticate a member
-
-1. Open `/login`.
-2. Enter the member ID assigned during enrollment.
-3. Capture a fresh image or use the upload fallback.
-4. Select **Authenticate and sign in**.
-5. A successful match opens the member account screen and creates a one-hour session.
-
-Failures return a generic response and do not reveal another member's identity.
-Deactivating a member immediately revokes their active sessions.
-
-## Run manually without Docker
-
-Use Python 3.11 and Node.js 22.13 or newer. Open three PowerShell terminals.
-
-### Terminal 1: local blockchain
+### 1. Start and deploy the blockchain
 
 ```powershell
-cd 'C:\Users\parth\Desktop\EtherFace\chain'
+cd chain
 npm.cmd install
 npm.cmd run node
 ```
 
-### Terminal 2: deploy contract and start API
-
-Wait until Terminal 1 reports that Hardhat is listening, then run:
+In another terminal:
 
 ```powershell
-cd 'C:\Users\parth\Desktop\EtherFace\chain'
+cd chain
 npm.cmd run deploy
-
-cd '..\backend'
-py -3.11 -m venv .venv311
-.\.venv311\Scripts\python.exe -m pip install -r requirements-dlib.txt
-.\.venv311\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-If dlib cannot build, use the MediaPipe demonstration fallback:
+Deployment writes `backend/chain/deployed_address.json`, which the API reads.
+
+### 2. Start the API
 
 ```powershell
-.\.venv311\Scripts\python.exe -m pip install -r requirements.txt
-$env:FACE_BACKEND = 'mediapipe'
-.\.venv311\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+cd backend
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:SERPAPI_API_KEY = "your_serpapi_key"
+$env:FACE_BACKEND = "mediapipe"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-### Terminal 3: frontend
+Use `requirements-dlib.txt` instead when dlib is available.
+
+### 3. Start the frontend
 
 ```powershell
-cd 'C:\Users\parth\Desktop\EtherFace\frontend'
+cd frontend
 npm.cmd install
 npm.cmd run dev
 ```
 
+Open <http://localhost:5173/admin>. API docs are at <http://localhost:8000/docs>.
+
+## Pipeline API
+
+All pipeline endpoints require an admin bearer token.
+
+- `POST /api/admin/pipeline/search`: detects one face, performs a live Lens search,
+  and stores returned metadata.
+- `POST /api/admin/pipeline/{discovery_id}/anchor`: hashes and submits the selected
+  discovery to the deployed contract.
+- `GET /api/admin/pipeline/{discovery_id}/verify`: recomputes the hash and compares
+  it with the contract record.
+
+## Smart contract
+
+[`chain/contracts/ContentRegistry.sol`](chain/contracts/ContentRegistry.sol) maps a
+`bytes32` content hash to the submitting address, block timestamp, and metadata URI.
+A hash can be registered only once. The default network is a local Hardhat simulated
+blockchain, which is permitted by the task brief.
+
+The contract can be deployed to Polygon Amoy with `npm run deploy:amoy` after
+configuring `AMOY_RPC_URL` and `PRIVATE_KEY`.
+
 ## Tests
 
 ```powershell
-cd 'C:\Users\parth\Desktop\EtherFace\backend'
+cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 
-cd '..\chain'
+cd ..\chain
+npm.cmd install
 npm.cmd test
 
-cd '..\frontend'
+cd ..\frontend
+npm.cmd install
+npm.cmd run lint
 npm.cmd run build
 ```
 
-The backend suite uses an isolated ignored test database. The optional live-chain
-test remains behind the `RUN_CHAIN_TESTS=1` environment variable.
+The automated search test mocks only the external network boundary while testing face
+validation, result persistence, and hashing. For submission, demonstrate one real
+search with a configured SerpAPI key. Set `RUN_CHAIN_TESTS=1` to enable the optional
+live-chain backend test while Hardhat is running.
 
-## Privacy and security boundaries
+## Known limitations
 
-- Only members explicitly enrolled by an authenticated administrator are matched.
-- Login is member-ID plus face, not directory-wide face identification.
-- Login captures and enrollment photos are not retained as image files.
-- Face templates, access tokens, and match distances are never returned by member APIs.
-- Admin and member sessions are random opaque tokens stored as SHA-256 digests.
-- Admin passwords use PBKDF2-HMAC-SHA256 hashes; plaintext passwords are not stored.
-- Services bind to `127.0.0.1`, including Hardhat's unlocked development accounts.
-- The MediaPipe fallback is demo-grade and should not be treated as a production
-  recognition model.
-- No biometric image, template, member identity, or login event is written on-chain.
+- Reverse-image results depend on Google Lens coverage and the selected source image.
+- The search provider receives a temporary cropped face image. SerpAPI image IDs
+  expire after ten minutes, but this is still external biometric processing.
+- MediaPipe mode is less accurate than a production face-recognition model.
+- There is no liveness detection; a photograph can spoof the face input.
+- The local Hardhat ledger resets when its container is recreated.
+- Social platforms may restrict or remove posts, so source links can disappear.
+- Production use requires explicit consent, retention controls, encryption, rate
+  limiting, and applicable privacy-law review.
 
-The legacy consented-post and blockchain integrity endpoints remain available for
-the original provenance demo, but blockchain mutation now requires an admin session.
+## Submission recording checklist
+
+Record one continuous, unedited run:
+
+1. Briefly show this README and the pipeline description.
+2. Show `docker compose ps` with frontend, backend, and Hardhat healthy.
+3. Open the admin portal and sign in.
+4. Open **Verification pipeline**.
+5. Upload or capture a face and click **Detect face and search web**.
+6. Show the face provider and live Google Lens result count.
+7. Open the selected source link to prove it is a real web/social post.
+8. Return to EtherFace and show the selected result's SHA-256 fingerprint.
+9. Click **Anchor selected result** and show transaction hash, contract, and block.
+10. Click **Read chain and verify** and hold the **Integrity verified** result.
+11. Optionally show the transaction in the Hardhat terminal and the API docs.
+
+Before submitting, test the recording link in an incognito window and ensure your
+GitHub repository is public or shared with reviewers.

@@ -131,6 +131,27 @@ class AuthenticationAttemptResponse(BaseModel):
     attempted_at: datetime
 
 
+class AuditEventResponse(BaseModel):
+    id: int
+    event_type: str
+    result: str
+    actor_role: str
+    member_id: int | None
+    member_code: str | None
+    member_name: str | None
+    failure_code: str | None
+    occurred_at: datetime
+
+
+class AuditSummaryResponse(BaseModel):
+    total_events: int
+    successful_events: int
+    failed_events: int
+    authentication_events: int
+    active_members: int
+    daily_counts: list[int]
+
+
 class AdminOverviewResponse(BaseModel):
     total_members: int
     active_members: int
@@ -147,3 +168,41 @@ class PublicSummaryResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     detail: str
+
+
+class DiscoveryResponse(BaseModel):
+    id: int
+    title: str
+    source: str
+    source_url: str
+    image_url: str | None
+    exact_match: bool
+    content_hash: str
+    discovered_at: datetime
+
+
+class PipelineSearchResponse(BaseModel):
+    face_detected: bool = True
+    face_provider: str
+    search_provider: str
+    result_count: int
+    results: list[DiscoveryResponse]
+
+
+class DiscoveryAnchorResponse(BaseModel):
+    discovery_id: int
+    content_hash: str
+    tx_hash: str
+    block_number: int
+    contract_address: str
+    explorer_url: str | None = None
+
+
+class DiscoveryVerifyResponse(BaseModel):
+    discovery_id: int
+    verified: bool
+    local_hash: str
+    on_chain_hash: str | None
+    submitter: str | None
+    blockchain_timestamp: int | None
+    status: str

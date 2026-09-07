@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -13,10 +14,12 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.chain_service import ChainService
+from app import pipeline_api
 from app.content_service import compute_post_hash
 from app.face_service import encode_face_with_box, find_best_match, serialize_encoding
 from app.main import app
 from app.models import Post
+from app.web_search_service import WebMatch
 
 
 def png_bytes() -> bytes:
@@ -85,6 +88,59 @@ def test_scan_rejects_non_image_with_structured_error() -> None:
         "detail": "Upload a JPEG, PNG, or WebP image.",
         "code": "INVALID_IMAGE_TYPE",
     }
+
+
+def test_live_search_pipeline_persists_provider_results(monkeypatch) -> None:
+    face = SimpleNamespace(
+        encoding=np.zeros(128),
+        box=(1, 10, 10, 1),
+        provider="face_recognition",
+    )
+    monkeypatch.setattr(pipeline_api, "settings", replace(pipeline_api.settings, serpapi_api_key="test-key"))
+    monkeypatch.setattr(pipeline_api, "encode_face_with_box", lambda *_args, **_kwargs: face)
+    monkeypatch.setattr(pipeline_api, "prepare_face_image", lambda *_args: b"cropped-face")
+
+    async def fake_search(_image: bytes, api_key: str) -> list[WebMatch]:
+        assert api_key == "test-key"
+        return [WebMatch(
+            title="Public event post",
+            source="Instagram",
+            source_url="https://www.instagram.com/p/example/",
+            image_url="https://images.example.test/post.jpg",
+            exact_match=True,
+        )]
+
+    monkeypatch.setattr(pipeline_api, "search_web", fake_search)
+    with TestClient(app) as client:
+        login = client.post("/api/admin/login", json={"email": "admin@faceverify.local", "password": "admin123"})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        response = client.post(
+            "/api/admin/pipeline/search",
+            headers=headers,
+            files={"image": ("face.jpg", png_bytes(), "image/jpeg")},
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["face_detected"] is True
+    assert body["search_provider"] == "Google Lens via SerpAPI"
+    assert body["results"][0]["source_url"].startswith("https://www.instagram.com/")
+    assert body["results"][0]["content_hash"].startswith("0x")
+
+
+def test_pipeline_requires_live_search_configuration(monkeypatch) -> None:
+    monkeypatch.setattr(pipeline_api, "settings", replace(pipeline_api.settings, serpapi_api_key=None))
+    with TestClient(app) as client:
+        login = client.post("/api/admin/login", json={"email": "admin@faceverify.local", "password": "admin123"})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        response = client.post(
+            "/api/admin/pipeline/search",
+            headers=headers,
+            files={"image": ("face.jpg", png_bytes(), "image/jpeg")},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "SEARCH_NOT_CONFIGURED"
 
 
 @pytest.mark.chain

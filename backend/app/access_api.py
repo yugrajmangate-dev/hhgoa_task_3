@@ -32,12 +32,14 @@ from .face_service import (
     find_best_match,
     serialize_encoding,
 )
-from .models import AccessSession, AuthenticationAttempt, Member
+from .models import AccessSession, AuditEvent, AuthenticationAttempt, Member
 from .schemas import (
     AdminLoginRequest,
     AdminOverviewResponse,
     AdminProfileResponse,
     AdminSessionResponse,
+    AuditEventResponse,
+    AuditSummaryResponse,
     AuthenticationAttemptResponse,
     CurrentMemberResponse,
     FaceAuthenticationResponse,
@@ -174,6 +176,13 @@ async def admin_login(
     )
     if not valid:
         admin_limiter.record_failure(limiter_key)
+        session.add(AuditEvent(
+            event_type="admin_sign_in",
+            result="failed",
+            actor_role="admin",
+            failure_code="INVALID_CREDENTIALS",
+        ))
+        await session.commit()
         raise AppError("Email or password is incorrect.", "INVALID_CREDENTIALS", 401)
 
     admin_limiter.clear(limiter_key)
@@ -183,6 +192,11 @@ async def admin_login(
         subject=settings.admin_email,
         duration_minutes=settings.admin_session_minutes,
     )
+    session.add(AuditEvent(
+        event_type="admin_sign_in",
+        result="success",
+        actor_role="admin",
+    ))
     await session.commit()
     return AdminSessionResponse(
         access_token=token,
@@ -203,6 +217,12 @@ async def logout(
     session: AsyncSession = Depends(get_session),
 ) -> MessageResponse:
     await revoke_access_session(session, access)
+    session.add(AuditEvent(
+        event_type="session_revoked",
+        result="success",
+        actor_role=access.role,
+        member_id=access.member_id,
+    ))
     await session.commit()
     return MessageResponse(detail="Signed out successfully.")
 
@@ -357,6 +377,12 @@ async def update_member_status(
             )
             .values(revoked_at=datetime.now(timezone.utc))
         )
+    session.add(AuditEvent(
+        event_type="member_activated" if change.is_active else "member_deactivated",
+        result="success",
+        actor_role="admin",
+        member_id=member.id,
+    ))
     await session.commit()
     await session.refresh(member)
     return member_response(member)
@@ -430,6 +456,89 @@ async def list_authentication_attempts(
     return await recent_attempts(session, limit=limit)
 
 
+def audit_event_response(event: AuditEvent, member: Member | None) -> AuditEventResponse:
+    return AuditEventResponse(
+        id=event.id,
+        event_type=event.event_type,
+        result=event.result,
+        actor_role=event.actor_role,
+        member_id=event.member_id,
+        member_code=member.member_code if member else None,
+        member_name=member.full_name if member else None,
+        failure_code=event.failure_code,
+        occurred_at=event.occurred_at,
+    )
+
+
+@router.get("/api/admin/audit/events", response_model=list[AuditEventResponse])
+async def list_audit_events(
+    limit: int = Query(80, ge=1, le=250),
+    event_type: str | None = Query(None, max_length=48),
+    result: str | None = Query(None, pattern="^(success|failed)$"),
+    member_id: int | None = Query(None, ge=1),
+    from_date: datetime | None = Query(None),
+    to_date: datetime | None = Query(None),
+    _: AccessSession = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> list[AuditEventResponse]:
+    filters = []
+    if event_type:
+        filters.append(AuditEvent.event_type == event_type)
+    if result:
+        filters.append(AuditEvent.result == result)
+    if member_id:
+        filters.append(AuditEvent.member_id == member_id)
+    if from_date:
+        filters.append(AuditEvent.occurred_at >= from_date)
+    if to_date:
+        filters.append(AuditEvent.occurred_at < to_date + timedelta(days=1))
+    query = (
+        select(AuditEvent, Member)
+        .outerjoin(Member, AuditEvent.member_id == Member.id)
+        .order_by(AuditEvent.occurred_at.desc())
+        .limit(limit)
+    )
+    if filters:
+        query = query.where(*filters)
+    rows = (await session.execute(query)).all()
+    return [audit_event_response(event, member) for event, member in rows]
+
+
+@router.get("/api/admin/audit/summary", response_model=AuditSummaryResponse)
+async def audit_summary(
+    days: int = Query(7, ge=1, le=31),
+    member_id: int | None = Query(None, ge=1),
+    result: str | None = Query(None, pattern="^(success|failed)$"),
+    _: AccessSession = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> AuditSummaryResponse:
+    end = datetime.now(timezone.utc)
+    start = (end - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    filters = [AuditEvent.occurred_at >= start]
+    if member_id:
+        filters.append(AuditEvent.member_id == member_id)
+    if result:
+        filters.append(AuditEvent.result == result)
+    events = list((await session.scalars(select(AuditEvent).where(*filters))).all())
+    daily_counts = [0] * days
+    for event in events:
+        index = (event.occurred_at.date() - start.date()).days
+        if 0 <= index < days:
+            daily_counts[index] += 1
+    auth_types = {"member_sign_in", "admin_sign_in"}
+    active_members = await session.scalar(
+        select(func.count(Member.id)).where(Member.is_active.is_(True))
+    )
+    return AuditSummaryResponse(
+        total_events=len(events),
+        successful_events=sum(event.result == "success" for event in events),
+        failed_events=sum(event.result == "failed" for event in events),
+        authentication_events=sum(event.event_type in auth_types for event in events),
+        active_members=int(active_members or 0),
+        daily_counts=daily_counts,
+    )
+
+
 async def record_failure(
     session: AsyncSession,
     *,
@@ -443,6 +552,12 @@ async def record_failure(
             failure_code=failure_code,
         )
     )
+    session.add(AuditEvent(
+        event_type="member_sign_in",
+        result="failed",
+        actor_role="member",
+        failure_code=failure_code,
+    ))
     await session.commit()
 
 
@@ -504,6 +619,12 @@ async def authenticate_face(
         face_provider=face.provider,
     )
     session.add(attempt)
+    session.add(AuditEvent(
+        event_type="member_sign_in",
+        result="success",
+        actor_role="member",
+        member_id=member.id,
+    ))
     token, access = await create_access_session(
         session,
         role="member",

@@ -28,6 +28,7 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Local Administrator}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@faceverify.local}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
     volumes:
       - face-verify-data:/data
       - ./backend/seed_images:/workspace/backend/seed_images:ro

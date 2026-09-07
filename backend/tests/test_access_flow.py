@@ -126,6 +126,24 @@ def test_enroll_authenticate_deactivate_and_logout(monkeypatch) -> None:
         assert blocked.status_code == 401
         assert blocked.json()["code"] == "FACE_AUTH_FAILED"
 
+        audit = client.get("/api/admin/audit/events", headers=headers)
+        assert audit.status_code == 200, audit.text
+        event_types = {event["event_type"] for event in audit.json()}
+        assert "member_sign_in" in event_types
+        assert "session_revoked" in event_types
+        assert "member_deactivated" in event_types
+
+        summary = client.get("/api/admin/audit/summary?days=7", headers=headers)
+        assert summary.status_code == 200, summary.text
+        assert summary.json()["total_events"] >= 5
+        assert sum(summary.json()["daily_counts"]) == summary.json()["total_events"]
+
+        failed = client.get(
+            "/api/admin/audit/events?result=failed", headers=headers
+        )
+        assert failed.status_code == 200
+        assert all(event["result"] == "failed" for event in failed.json())
+
 
 def test_enrollment_rejects_multiple_faces(monkeypatch) -> None:
     def multiple(_payload, require_single=True):

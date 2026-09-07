@@ -96,6 +96,65 @@ export type AdminOverview = {
   recent_attempts: AuthenticationAttempt[];
 };
 
+export type AuditEvent = {
+  id: number;
+  event_type: string;
+  result: "success" | "failed";
+  actor_role: string;
+  member_id: number | null;
+  member_code: string | null;
+  member_name: string | null;
+  failure_code: string | null;
+  occurred_at: string;
+};
+
+export type AuditSummary = {
+  total_events: number;
+  successful_events: number;
+  failed_events: number;
+  authentication_events: number;
+  active_members: number;
+  daily_counts: number[];
+};
+
+export type WebDiscovery = {
+  id: number;
+  title: string;
+  source: string;
+  source_url: string;
+  image_url: string | null;
+  exact_match: boolean;
+  content_hash: string;
+  discovered_at: string;
+};
+
+export type PipelineSearch = {
+  face_detected: true;
+  face_provider: string;
+  search_provider: string;
+  result_count: number;
+  results: WebDiscovery[];
+};
+
+export type DiscoveryAnchor = {
+  discovery_id: number;
+  content_hash: string;
+  tx_hash: string;
+  block_number: number;
+  contract_address: string;
+  explorer_url: string | null;
+};
+
+export type DiscoveryVerification = {
+  discovery_id: number;
+  verified: boolean;
+  local_hash: string;
+  on_chain_hash: string | null;
+  submitter: string | null;
+  blockchain_timestamp: number | null;
+  status: "verified" | "mismatch";
+};
+
 export type FaceAuthentication = {
   access_token: string;
   token_type: "bearer";
@@ -199,6 +258,34 @@ export async function getAdminProfile(token: string): Promise<AdminProfile> {
 
 export async function getAdminOverview(token: string): Promise<AdminOverview> {
   return request<AdminOverview>("/api/admin/overview", undefined, token);
+}
+
+export async function getAuditSummary(token: string, days = 7): Promise<AuditSummary> {
+  return request<AuditSummary>(`/api/admin/audit/summary?days=${days}`, undefined, token);
+}
+
+export async function listAuditEvents(
+  token: string,
+  filters: { result?: "success" | "failed"; memberId?: number; limit?: number } = {},
+): Promise<AuditEvent[]> {
+  const query = new URLSearchParams({ limit: String(filters.limit ?? 80) });
+  if (filters.result) query.set("result", filters.result);
+  if (filters.memberId) query.set("member_id", String(filters.memberId));
+  return request<AuditEvent[]>(`/api/admin/audit/events?${query.toString()}`, undefined, token);
+}
+
+export async function searchFaceOnWeb(token: string, image: File): Promise<PipelineSearch> {
+  const form = new FormData();
+  form.append("image", image);
+  return request<PipelineSearch>("/api/admin/pipeline/search", { method: "POST", body: form }, token);
+}
+
+export async function anchorDiscovery(token: string, discoveryId: number): Promise<DiscoveryAnchor> {
+  return request<DiscoveryAnchor>(`/api/admin/pipeline/${discoveryId}/anchor`, { method: "POST" }, token);
+}
+
+export async function verifyDiscovery(token: string, discoveryId: number): Promise<DiscoveryVerification> {
+  return request<DiscoveryVerification>(`/api/admin/pipeline/${discoveryId}/verify`, undefined, token);
 }
 
 export async function listMembers(

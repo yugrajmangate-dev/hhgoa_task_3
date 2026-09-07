@@ -121,6 +121,67 @@ class AuthenticationAttempt(Base):
     )
 
 
+class AuditEvent(Base):
+    """Append-only operational trail used by the admin reporting surface."""
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        Index("idx_audit_events_occurred_at", "occurred_at"),
+        Index("idx_audit_events_event_type", "event_type"),
+        Index("idx_audit_events_result", "result"),
+        Index("idx_audit_events_member_id", "member_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    result: Mapped[str] = mapped_column(String(24), nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(16), nullable=False)
+    member_id: Mapped[int | None] = mapped_column(
+        ForeignKey("members.id"), nullable=True
+    )
+    failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class DiscoveredContent(Base):
+    __tablename__ = "discovered_content"
+    __table_args__ = (
+        Index("idx_discovered_content_source_url", "source_url"),
+        Index("idx_discovered_content_discovered_at", "discovered_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    source: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    search_provider: Mapped[str] = mapped_column(String(60), nullable=False)
+    exact_match: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(66), nullable=False)
+    discovered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class DiscoveryProof(Base):
+    __tablename__ = "discovery_proofs"
+    __table_args__ = (Index("idx_discovery_proofs_discovery_id", "discovery_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    discovery_id: Mapped[int] = mapped_column(
+        ForeignKey("discovered_content.id"), nullable=False
+    )
+    content_hash: Mapped[str] = mapped_column(String(66), nullable=False)
+    tx_hash: Mapped[str] = mapped_column(String(66), nullable=False)
+    block_number: Mapped[int] = mapped_column(nullable=False)
+    contract_address: Mapped[str] = mapped_column(String(42), nullable=False)
+    anchored_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
 class AccessSession(Base):
     __tablename__ = "access_sessions"
     __table_args__ = (

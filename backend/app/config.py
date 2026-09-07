@@ -26,6 +26,7 @@ class Settings:
     admin_password_hash: str
     admin_session_minutes: int
     member_session_minutes: int
+    serpapi_api_key: str | None
 
 
 @lru_cache
@@ -60,4 +61,5 @@ def get_settings() -> Settings:
         ),
         admin_session_minutes=int(os.getenv("ADMIN_SESSION_MINUTES", "480")),
         member_session_minutes=int(os.getenv("MEMBER_SESSION_MINUTES", "60")),
+        serpapi_api_key=os.getenv("SERPAPI_API_KEY") or None,
     )
