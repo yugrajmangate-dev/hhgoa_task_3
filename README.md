@@ -48,11 +48,19 @@ Do not search for private individuals or use biometric images without consent.
 
 ## Quick start with Docker
 
-Create `.env` in the repository root:
+Choose an admin password. This command asks for it and prints its hash:
+
+```powershell
+docker compose build
+docker compose run --rm --no-deps --entrypoint python backend -m app.auth_service
+```
+
+Create `.env` in the repository root. Keep the single quotes, because the hash contains `$`:
 
 ```dotenv
 SERPAPI_API_KEY=your_serpapi_key
 FACE_BACKEND=auto
+ADMIN_PASSWORD_HASH='paste the hash here'
 ```
 
 Then run:
@@ -63,12 +71,9 @@ docker compose ps
 ```
 
 Docker starts a local Hardhat chain, deploys the contract, starts the API, and serves
-the frontend. Open <http://localhost:5173/admin> and sign in:
-
-```text
-Email: admin@faceverify.local
-Password: admin123
-```
+the frontend. Open <http://localhost:5173/admin> and sign in
+as `admin@faceverify.local` with your password. Without `ADMIN_PASSWORD_HASH`, admin sign-in
+stays closed.
 
 Select **Verification pipeline** in the sidebar.
 
@@ -112,6 +117,9 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 $env:SERPAPI_API_KEY = "your_serpapi_key"
 $env:FACE_BACKEND = "mediapipe"
+# Prints the hash of the admin password you type
+.\.venv\Scripts\python.exe -m app.auth_service
+$env:ADMIN_PASSWORD_HASH = 'paste the hash here'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 

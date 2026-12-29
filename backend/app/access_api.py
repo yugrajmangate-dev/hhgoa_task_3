@@ -163,6 +163,12 @@ async def admin_login(
     credentials: AdminLoginRequest,
     session: AsyncSession = Depends(get_session),
 ) -> AdminSessionResponse:
+    if not settings.admin_password_hash:
+        raise AppError(
+            "Admin sign-in is not set up. Set ADMIN_PASSWORD_HASH on the server.",
+            "ADMIN_NOT_CONFIGURED",
+            503,
+        )
     email = credentials.email.strip().lower()
     limiter_key = email or "blank"
     if admin_limiter.blocked(limiter_key):

@@ -20,6 +20,7 @@ from app.face_service import encode_face_with_box, find_best_match, serialize_en
 from app.main import app
 from app.models import Post
 from app.web_search_service import WebMatch
+from conftest import TEST_ADMIN_PASSWORD
 
 
 def png_bytes() -> bytes:
@@ -112,7 +113,7 @@ def test_live_search_pipeline_persists_provider_results(monkeypatch) -> None:
 
     monkeypatch.setattr(pipeline_api, "search_web", fake_search)
     with TestClient(app) as client:
-        login = client.post("/api/admin/login", json={"email": "admin@faceverify.local", "password": "admin123"})
+        login = client.post("/api/admin/login", json={"email": "admin@faceverify.local", "password": TEST_ADMIN_PASSWORD})
         headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         response = client.post(
             "/api/admin/pipeline/search",
@@ -131,7 +132,7 @@ def test_live_search_pipeline_persists_provider_results(monkeypatch) -> None:
 def test_pipeline_requires_live_search_configuration(monkeypatch) -> None:
     monkeypatch.setattr(pipeline_api, "settings", replace(pipeline_api.settings, serpapi_api_key=None))
     with TestClient(app) as client:
-        login = client.post("/api/admin/login", json={"email": "admin@faceverify.local", "password": "admin123"})
+        login = client.post("/api/admin/login", json={"email": "admin@faceverify.local", "password": TEST_ADMIN_PASSWORD})
         headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         response = client.post(
             "/api/admin/pipeline/search",

@@ -54,11 +54,8 @@ def get_settings() -> Settings:
         admin_email=os.getenv(
             "ADMIN_EMAIL", "admin@faceverify.local"
         ).strip().lower(),
-        admin_password_hash=os.getenv("ADMIN_PASSWORD_HASH")
-        or (
-            "pbkdf2_sha256$310000$ZXRoZXJmYWNlLWxvY2FsLWFkbWluLXYx$"
-            "d0x4RJEWVpe2mEmtsaDSlkqs-8oLnnfZV1hfwIQB8Dc"
-        ),
+        # Without a hash, admin sign-in stays closed. There is no default password.
+        admin_password_hash=os.getenv("ADMIN_PASSWORD_HASH", "").strip(),
         admin_session_minutes=int(os.getenv("ADMIN_SESSION_MINUTES", "480")),
         member_session_minutes=int(os.getenv("MEMBER_SESSION_MINUTES", "60")),
         serpapi_api_key=os.getenv("SERPAPI_API_KEY") or None,
