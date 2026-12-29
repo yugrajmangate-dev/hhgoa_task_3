@@ -115,11 +115,6 @@ body::before {
 .password-field button { position: absolute; top: 50%; right: 10px; display: grid; width: 34px; height: 34px; place-items: center; transform: translateY(-50%); border: 0; background: transparent; color: #718c87; }
 .form-error, .admin-error { border: 1px solid rgba(248,113,113,.3); border-radius: 12px; background: rgba(248,113,113,.08); color: #fecaca; font-size: 13px; line-height: 1.6; }
 .form-error { padding: 12px 14px; }
-.demo-credentials { margin-top: 24px; padding-top: 20px; border-top: 1px solid #203734; }
-.demo-credentials p { margin: 0 0 10px; color: #6e8984; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.demo-credentials > span { display: flex; gap: 8px; }
-.demo-credentials code { padding: 6px 8px; border: 1px solid #29433e; border-radius: 7px; background: rgba(255,255,255,.03); color: #b7cbc7; font-size: 11px; }
-.demo-credentials small { display: block; margin-top: 10px; color: #58736d; font-size: 11px; line-height: 1.5; }
 
 /* Camera and uploads */
 .capture-card { overflow: hidden; border: 1px solid #29433f; border-radius: 18px; background: #071210; }

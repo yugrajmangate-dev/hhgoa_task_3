@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from fastapi.testclient import TestClient
 
@@ -7,6 +9,7 @@ from app import access_api
 from app.auth_service import hash_password, verify_password
 from app.face_service import FaceResult, MultipleFacesFoundError
 from app.main import app
+from conftest import TEST_ADMIN_PASSWORD
 
 
 def face_result(value: float = 0.02) -> FaceResult:
@@ -22,7 +25,7 @@ def face_result(value: float = 0.02) -> FaceResult:
 def admin_headers(client: TestClient) -> dict[str, str]:
     response = client.post(
         "/api/admin/login",
-        json={"email": "admin@faceverify.local", "password": "admin123"},
+        json={"email": "admin@faceverify.local", "password": TEST_ADMIN_PASSWORD},
     )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
@@ -33,6 +36,19 @@ def test_password_hash_is_salted_and_verifiable() -> None:
     assert "correct horse battery staple" not in encoded
     assert verify_password("correct horse battery staple", encoded)
     assert not verify_password("wrong password", encoded)
+
+
+def test_admin_login_is_closed_without_a_password_hash(monkeypatch) -> None:
+    monkeypatch.setattr(
+        access_api, "settings", replace(access_api.settings, admin_password_hash="")
+    )
+    with TestClient(app) as client:
+        for password in ("admin123", ""):
+            response = client.post(
+                "/api/admin/login",
+                json={"email": "admin@faceverify.local", "password": password},
+            )
+            assert response.status_code in (422, 503), response.text
 
 
 def test_admin_login_rejects_invalid_credentials() -> None:

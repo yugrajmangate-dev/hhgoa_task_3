@@ -73,11 +73,6 @@ export function AdminLoginPage({ navigate, onAuthenticated }: Props) {
               {busy ? "Signing in…" : "Enter admin portal"}
             </button>
           </form>
-          <div className="demo-credentials">
-            <p>Default local credentials</p>
-            <span><code>admin@faceverify.local</code><code>admin123</code></span>
-            <small>Change the configured password hash before sharing this environment.</small>
-          </div>
         </section>
       </main>
     </div>
